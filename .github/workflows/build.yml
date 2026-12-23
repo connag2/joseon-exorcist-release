@@ -9,7 +9,7 @@
 # 비밀값 (Settings → Secrets and variables → Actions)
 #   SOURCE_TOKEN   : 비공개 저장소를 읽기만 하는 토큰 (Contents 읽기 + Actions 읽기)
 #   UNITY_LICENSE · UNITY_EMAIL · UNITY_PASSWORD : 새로 빌드할 때 필요
-#   NOTION_TOKEN   : (선택) 친구들 의견이 노션으로 가게
+#   NOTION_TOKEN   : 새로 빌드할 때 필요 (친구들 의견이 노션으로 가게)
 #
 # 주의: 여기 기록 · 결과물은 누구나 볼 수 있음 → 코드나 비밀값을 출력하지 말 것, 코드를 artifact · cache 로 올리지 말 것,
 #       pull_request / pull_request_target 으로 시작하게 만들지 말 것.
@@ -61,6 +61,7 @@ jobs:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
         run: |
           stop() { echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; }
           if [ -z "$GH_TOKEN" ]; then echo "::notice::SOURCE_TOKEN 이 아직 없어요 → 아무것도 안 함"; stop; fi
@@ -98,7 +99,7 @@ jobs:
           web=$(find_art web-build "웹 · 자동 테스트" "웹 · Unity 빌드")
           echo "::notice::친구들 $remote → $best · 이미 만든 것: 윈도우 ${win:-없음} / 웹 ${web:-없음}"
           missing=""
-          for n in UNITY_LICENSE UNITY_EMAIL UNITY_PASSWORD; do [ -n "${!n}" ] || missing="$missing $n"; done
+          for n in UNITY_LICENSE UNITY_EMAIL UNITY_PASSWORD NOTION_TOKEN; do [ -n "${!n}" ] || missing="$missing $n"; done
           if [ -z "$win" ] && [ -n "$missing" ]; then
             # 새로 빌드할 비밀값이 없으면, 이미 빌드 · 테스트를 통과한 것 중 가장 높은 버전이라도 올림
             echo "::warning::$best 은 새로 빌드해야 하는데 비밀값이 없어요:$missing"
