@@ -50,6 +50,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       win: ${{ steps.v.outputs.win }}
       web: ${{ steps.v.outputs.web }}
+      webok: ${{ steps.v.outputs.webok }}
       unity-ver: ${{ steps.v.outputs.unity-ver }}
       unity-hit: ${{ steps.unity.outputs.cache-hit }}
     steps:
@@ -96,11 +97,28 @@ jobs:
           win=$(find_art windows-build "자동 테스트 (봇 플레이)" "업데이트 시험 (윈도우)" "Unity 빌드 (Windows exe)")
           web=$(find_art web-build "웹 · 자동 테스트" "웹 · Unity 빌드")
           echo "::notice::친구들 $remote → $best · 이미 만든 것: 윈도우 ${win:-없음} / 웹 ${web:-없음}"
-          if [ -z "$win" ]; then
-            for n in UNITY_LICENSE UNITY_EMAIL UNITY_PASSWORD; do
-              [ -n "${!n}" ] || { echo "::warning::$best 은 새로 빌드해야 하는데 $n 이 없어요"; stop; }
+          missing=""
+          for n in UNITY_LICENSE UNITY_EMAIL UNITY_PASSWORD; do [ -n "${!n}" ] || missing="$missing $n"; done
+          if [ -z "$win" ] && [ -n "$missing" ]; then
+            # 새로 빌드할 비밀값이 없으면, 이미 빌드 · 테스트를 통과한 것 중 가장 높은 버전이라도 올림
+            echo "::warning::$best 은 새로 빌드해야 하는데 비밀값이 없어요:$missing"
+            newest="$best"; best="$remote"; sha=""
+            for s in $(gh api "repos/$SRC/actions/artifacts?name=windows-build&per_page=50" --jq '.artifacts[]|select(.expired==false)|.workflow_run.head_sha' | awk '!x[$0]++'); do
+              v=$(git show "$s:JoseonExorcist/Assets/Resources/Update/changelog.txt" 2>/dev/null | grep -m1 -oP '^\s*\[\K[0-9]+(\.[0-9]+)*(?=\])' || true)
+              [ -n "$v" ] && [ "$v" != "$best" ] || continue
+              [ "$(printf '%s\n%s\n' "$best" "$v" | sort -V | tail -1)" = "$v" ] || continue
+              case "$(git log -1 --format=%B "$s")" in *"[빌드시험]"*) continue;; esac
+              keep="$sha"; sha="$s"
+              w=$(find_art windows-build "자동 테스트 (봇 플레이)" "업데이트 시험 (윈도우)" "Unity 빌드 (Windows exe)")
+              if [ -n "$w" ]; then best="$v"; win="$w"; else sha="$keep"; fi
             done
+            [ -n "$sha" ] || stop
+            web=$(find_art web-build "웹 · 자동 테스트" "웹 · Unity 빌드")
+            echo "::notice::$newest 대신 이미 만들어 둔 $best 을 올려요"
           fi
+          # 웹도 이미 만든 게 없으면 새로 빌드해야 함 → 비밀값이 없으면 이번엔 건너뜀
+          webok=true; if [ -z "$web" ] && [ -n "$missing" ]; then webok=false; fi
+          echo "webok=$webok" >> "$GITHUB_OUTPUT"
           { echo "go=true"; echo "sha=$sha"; echo "version=$best"; echo "win=$win"; echo "web=$web"; echo "unity-ver=$uv"; } >> "$GITHUB_OUTPUT"
       - id: tried            # 실패한 커밋을 15분마다 되풀이하지 않게 표시해 둠
         if: steps.v.outputs.go == 'true'
@@ -362,7 +380,7 @@ jobs:
   web-build:
     name: 웹 · Unity 빌드
     needs: [check, publish]      # 윈도우 버전을 먼저 올리고 나서
-    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.check.outputs.web == '' }}
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.check.outputs.web == '' && needs.check.outputs.webok == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
