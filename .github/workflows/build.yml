@@ -4,6 +4,7 @@
 # 언제: 15분마다 비공개 저장소의 모든 브랜치에서 changelog.txt 맨 위 [버전] 을 보고, 친구들 버전보다 높으면 빌드 · 배포.
 #       바로 하고 싶으면 .github/release-now.txt 를 고쳐서 올리거나, Actions 화면에서 Run workflow.
 #       비공개 저장소에서 이미 빌드 · 테스트를 통과한 커밋이면 그 결과물을 그대로 가져다 올림 (Unity 안 켬).
+#       웹 버전만 실패했으면 .github/release-now.txt 에 「웹만」 으로 시작하는 줄을 넣어 올리기 (끝나면 지우기).
 #       실패한 커밋은 되풀이하지 않음 → 새 커밋을 올리거나 Run workflow 로 다시.
 #
 # 비밀값 (Settings → Secrets and variables → Actions)
@@ -51,6 +52,7 @@ jobs:
       win: ${{ steps.v.outputs.win }}
       web: ${{ steps.v.outputs.web }}
       webok: ${{ steps.v.outputs.webok }}
+      webonly: ${{ steps.v.outputs.webonly }}
       unity-ver: ${{ steps.v.outputs.unity-ver }}
       unity-hit: ${{ steps.unity.outputs.cache-hit }}
     steps:
@@ -81,7 +83,19 @@ jobs:
             case "$(git log -1 --format=%B "$s")" in *"[빌드시험]"*) continue;; esac
             best="$v"; sha="$s"
           done
+          webonly=false
+          if [ -z "$sha" ] && [ "$GITHUB_EVENT_NAME" = push ] && curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/.github/release-now.txt" | grep -q '^웹만'; then
+            # 윈도우 버전은 올라갔는데 웹 버전만 실패했을 때: 친구들 버전과 같은 커밋으로 웹만 다시
+            for s in $(git for-each-ref --sort=-committerdate --count=40 --format='%(objectname)' refs/heads); do
+              v=$(git show "$s:JoseonExorcist/Assets/Resources/Update/changelog.txt" 2>/dev/null | grep -m1 -oP '^\s*\[\K[0-9]+(\.[0-9]+)*(?=\])' || true)
+              if [ "$v" = "$remote" ]; then sha="$s"; webonly=true; break; fi
+            done
+          fi
           if [ -z "$sha" ]; then echo "새 버전 없음 (친구들 $remote)"; stop; fi
+          if [ $webonly = true ]; then
+            echo "::notice::$remote 웹 버전만 다시 만들어요"
+            { echo "webonly=true"; echo "webok=true"; echo "sha=$sha"; echo "version=$remote"; } >> "$GITHUB_OUTPUT"; stop
+          fi
           echo "친구들 $remote → 새 버전 $best"
           uv=$(git show "$sha:JoseonExorcist/ProjectSettings/ProjectVersion.txt" | grep -oP '^m_EditorVersion: \K\S+')
           # 그 커밋을 비공개 저장소에서 이미 빌드해 뒀고 테스트도 통과했으면 그 결과물 번호를 씀 (3일 동안 보관됨)
@@ -146,7 +160,7 @@ jobs:
   autotest:
     name: 자동 테스트
     needs: check
-    if: needs.check.outputs.go == 'true' && (needs.check.outputs.win == '' || needs.check.outputs.web == '')
+    if: needs.check.outputs.webonly == 'true' || (needs.check.outputs.go == 'true' && (needs.check.outputs.win == '' || needs.check.outputs.web == ''))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -381,7 +395,7 @@ jobs:
   web-build:
     name: 웹 · Unity 빌드
     needs: [check, publish]      # 윈도우 버전을 먼저 올리고 나서
-    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.check.outputs.web == '' && needs.check.outputs.webok == 'true' }}
+    if: ${{ !cancelled() && (needs.publish.result == 'success' || needs.check.outputs.webonly == 'true') && needs.check.outputs.web == '' && needs.check.outputs.webok == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -396,7 +410,23 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/share/swift /opt/ghc /usr/local/.ghcup
           docker pull -q "unityci/editor:ubuntu-$VER-webgl-4"
           docker tag "unityci/editor:ubuntu-$VER-webgl-4" unity-web
-      - uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4
+      # Unity 의 변환 도구(il2cpp)가 가끔 그냥 죽어서(Segmentation fault) 실패하면 한 번 더
+      - id: first
+        continue-on-error: true
+        uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          customImage: unity-web
+          projectPath: JoseonExorcist
+          targetPlatform: WebGL
+          buildMethod: BuildGame.Web
+          versioning: None
+          allowDirtyBuild: true
+      - if: steps.first.outcome == 'failure'
+        uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -421,7 +451,7 @@ jobs:
     name: 웹 · 올리기
     needs: [check, publish, autotest, web-build]
     if: >-
-      !cancelled() && needs.publish.result == 'success' &&
+      !cancelled() && (needs.publish.result == 'success' || needs.check.outputs.webonly == 'true') &&
       (needs.check.outputs.web != '' || (needs.autotest.result == 'success' && needs.web-build.result == 'success'))
     runs-on: ubuntu-latest
     permissions:
