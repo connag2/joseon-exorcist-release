@@ -1,0 +1,435 @@
+# 게임을 만들어서 친구들한테 올리는 작업.
+# 게임 코드는 비공개 저장소에 있고, 여기(공개 저장소)에서는 빌드와 배포만 해요 (공개 저장소는 GitHub 서버 사용이 무료).
+#
+# 언제: 15분마다 비공개 저장소의 모든 브랜치에서 changelog.txt 맨 위 [버전] 을 보고, 친구들 버전보다 높으면 빌드 · 배포.
+#       바로 하고 싶으면 .github/release-now.txt 를 고쳐서 올리거나, Actions 화면에서 Run workflow.
+#       비공개 저장소에서 이미 빌드 · 테스트를 통과한 커밋이면 그 결과물을 그대로 가져다 올림 (Unity 안 켬).
+#       실패한 커밋은 되풀이하지 않음 → 새 커밋을 올리거나 Run workflow 로 다시.
+#
+# 비밀값 (Settings → Secrets and variables → Actions)
+#   SOURCE_TOKEN   : 비공개 저장소를 읽기만 하는 토큰 (Contents 읽기 + Actions 읽기)
+#   UNITY_LICENSE · UNITY_EMAIL · UNITY_PASSWORD : 새로 빌드할 때 필요
+#   NOTION_TOKEN   : (선택) 친구들 의견이 노션으로 가게
+#
+# 주의: 여기 기록 · 결과물은 누구나 볼 수 있음 → 코드나 비밀값을 출력하지 말 것, 코드를 artifact · cache 로 올리지 말 것,
+#       pull_request / pull_request_target 으로 시작하게 만들지 말 것.
+
+name: 빌드하고 올리기
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/build.yml', '.github/release-now.txt']
+  workflow_dispatch:
+    inputs:
+      retry:
+        description: '전에 실패한 커밋도 다시 해 보기'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  SRC: connag2/joseon-exorcist
+
+jobs:
+  check:
+    name: 새 버전 찾기
+    if: github.repository == 'connag2/joseon-exorcist-release'
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.v.outputs.go == 'true' && !(steps.tried.outputs.cache-hit == 'true' && (github.event_name == 'schedule' || inputs.retry == false && github.event_name == 'workflow_dispatch')) }}
+      sha: ${{ steps.v.outputs.sha }}
+      version: ${{ steps.v.outputs.version }}
+      win: ${{ steps.v.outputs.win }}
+      web: ${{ steps.v.outputs.web }}
+      unity-ver: ${{ steps.v.outputs.unity-ver }}
+      unity-hit: ${{ steps.unity.outputs.cache-hit }}
+    steps:
+      - id: v
+        name: 버전 비교 · 이미 만든 것 찾기
+        env:
+          GH_TOKEN: ${{ secrets.SOURCE_TOKEN }}
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          stop() { echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          if [ -z "$GH_TOKEN" ]; then echo "::notice::SOURCE_TOKEN 이 아직 없어요 → 아무것도 안 함"; stop; fi
+          git -c credential.helper='!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' \
+            clone -q --bare --filter=blob:none "https://github.com/$SRC.git" "$RUNNER_TEMP/src.git" \
+            || { echo "::error::비공개 저장소를 못 읽었어요. SOURCE_TOKEN 의 기한 · 권한(Contents 읽기)을 확인해 주세요"; exit 1; }
+          cd "$RUNNER_TEMP/src.git"
+          git config credential.helper '!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
+          remote=$(curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/latest.txt?t=$(date +%s)" | grep -m1 -oP '^version=\K\S+')
+          [ -n "$remote" ] || { echo "::error::latest.txt 를 못 읽었어요"; exit 1; }
+          best="$remote"; sha=""
+          # 최근에 고친 브랜치부터. 같은 버전이면 먼저 나온(더 최근) 것
+          for s in $(git for-each-ref --sort=-committerdate --count=40 --format='%(objectname)' refs/heads); do
+            v=$(git show "$s:JoseonExorcist/Assets/Resources/Update/changelog.txt" 2>/dev/null | grep -m1 -oP '^\s*\[\K[0-9]+(\.[0-9]+)*(?=\])' || true)
+            [ -n "$v" ] && [ "$v" != "$best" ] || continue
+            [ "$(printf '%s\n%s\n' "$best" "$v" | sort -V | tail -1)" = "$v" ] || continue
+            case "$(git log -1 --format=%B "$s")" in *"[빌드시험]"*) continue;; esac
+            best="$v"; sha="$s"
+          done
+          if [ -z "$sha" ]; then echo "새 버전 없음 (친구들 $remote)"; stop; fi
+          echo "친구들 $remote → 새 버전 $best"
+          uv=$(git show "$sha:JoseonExorcist/ProjectSettings/ProjectVersion.txt" | grep -oP '^m_EditorVersion: \K\S+')
+          # 그 커밋을 비공개 저장소에서 이미 빌드해 뒀고 테스트도 통과했으면 그 결과물 번호를 씀 (3일 동안 보관됨)
+          passed() { gh api "repos/$SRC/actions/runs/$1/jobs?per_page=100" --jq "[.jobs[]|select(.name==\"$2\" and .conclusion==\"success\")]|length"; }
+          find_art() {   # 결과물 이름, 통과해야 할 작업들
+            local art="$1" r j ok id; shift
+            for r in $(gh api "repos/$SRC/actions/runs?head_sha=$sha&per_page=50" --jq '.workflow_runs[].id' 2>/dev/null || true); do
+              ok=1; for j in "$@"; do [ "$(passed "$r" "$j" 2>/dev/null || echo 0)" -ge 1 ] 2>/dev/null || ok=0; done
+              [ $ok = 1 ] || continue
+              id=$(gh api "repos/$SRC/actions/runs/$r/artifacts" --jq "[.artifacts[]|select(.name==\"$art\" and .expired==false)][0].id // empty" 2>/dev/null || true)
+              if [ -n "$id" ]; then echo "$id"; return; fi
+            done
+          }
+          win=$(find_art windows-build "자동 테스트 (봇 플레이)" "업데이트 시험 (윈도우)" "Unity 빌드 (Windows exe)")
+          web=$(find_art web-build "웹 · 자동 테스트" "웹 · Unity 빌드")
+          echo "::notice::친구들 $remote → $best · 이미 만든 것: 윈도우 ${win:-없음} / 웹 ${web:-없음}"
+          if [ -z "$win" ]; then
+            for n in UNITY_LICENSE UNITY_EMAIL UNITY_PASSWORD; do
+              [ -n "${!n}" ] || { echo "::warning::$best 은 새로 빌드해야 하는데 $n 이 없어요"; stop; }
+            done
+          fi
+          { echo "go=true"; echo "sha=$sha"; echo "version=$best"; echo "win=$win"; echo "web=$web"; echo "unity-ver=$uv"; } >> "$GITHUB_OUTPUT"
+      - id: tried            # 실패한 커밋을 15분마다 되풀이하지 않게 표시해 둠
+        if: steps.v.outputs.go == 'true'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: tried.txt
+          key: tried-${{ steps.v.outputs.sha }}
+          lookup-only: true
+      - if: steps.v.outputs.go == 'true' && steps.tried.outputs.cache-hit != 'true'
+        run: date > tried.txt
+      - if: steps.v.outputs.go == 'true' && steps.tried.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: tried.txt
+          key: tried-${{ steps.v.outputs.sha }}
+      - id: unity
+        if: steps.v.outputs.go == 'true' && steps.v.outputs.win == ''
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .unity_editor
+          key: unity-editor-win-${{ steps.v.outputs.unity-ver }}-v2
+          lookup-only: true
+
+  autotest:
+    name: 자동 테스트
+    needs: check
+    if: needs.check.outputs.go == 'true' && (needs.check.outputs.win == '' || needs.check.outputs.web == '')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ env.SRC }}
+          ref: ${{ needs.check.outputs.sha }}
+          token: ${{ secrets.SOURCE_TOKEN }}
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq mono-mcs mono-runtime > /dev/null
+      - name: 봇 테스트 (여기 기록은 누구나 볼 수 있어서 결과 요약만 보여 줌)
+        run: |
+          code=0; bash tools/autotest/run_test.sh > /tmp/autotest.txt 2>&1 || code=$?
+          n=$(grep -c '\[실패\]' /tmp/autotest.txt || true)
+          echo "::notice::자동 테스트 종료 코드 $code · 실패 $n개"
+          if [ "$code" != 0 ] || [ "$n" != 0 ]; then grep '\[실패\]\|error CS' /tmp/autotest.txt | head -5 | cut -c1-200; exit 1; fi
+
+  updatetest:
+    name: 업데이트 시험 (윈도우)
+    needs: check
+    if: needs.check.outputs.go == 'true' && needs.check.outputs.win == ''
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ env.SRC }}
+          ref: ${{ needs.check.outputs.sha }}
+          token: ${{ secrets.SOURCE_TOKEN }}
+          persist-credentials: false
+      - name: 업데이트 끼우기 시험
+        shell: pwsh
+        run: |
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\autotest\update_test.ps1
+          exit $LASTEXITCODE
+
+  build:
+    name: Unity 빌드 (Windows)
+    needs: check
+    if: needs.check.outputs.go == 'true' && needs.check.outputs.win == ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ env.SRC }}
+          ref: ${{ needs.check.outputs.sha }}
+          token: ${{ secrets.SOURCE_TOKEN }}
+          persist-credentials: false
+      - name: 시작 시간 · Unity 버전
+        run: |
+          echo "T0=$(date +%s)" >> "$GITHUB_ENV"
+          echo "UNITY_VER=$(grep -oP '^m_EditorVersion: \K\S+' JoseonExorcist/ProjectSettings/ProjectVersion.txt)" >> "$GITHUB_ENV"
+          echo "/.unity_editor/" >> .git/info/exclude
+      - id: unity
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .unity_editor
+          key: unity-editor-win-${{ env.UNITY_VER }}-v2
+      - name: 노션 토큰 넣기 (있으면)
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+        run: |
+          if [ -n "$NOTION_TOKEN" ]; then printf 'token=%s\n' "$NOTION_TOKEN" > JoseonExorcist/Assets/Resources/Feedback/notion.txt
+          else echo "::warning::NOTION_TOKEN 없음 → 이 버전에서 보낸 의견은 노션으로 안 가고 각자 컴퓨터에 저장돼요"; fi
+      - name: Unity 준비 (저장해 둔 것 또는 통째로 받기)
+        env:
+          HIT: ${{ steps.unity.outputs.cache-hit }}
+        run: |
+          if [ "$HIT" = "true" ]; then
+            # 가벼운 바탕 이미지(200MB) + 저장해 둔 Unity 폴더 연결 (빌드 때 저장소 폴더가 /github/workspace 로 보임)
+            printf '%s\n' 'FROM unityci/base:ubuntu-4' 'COPY extras/ /' \
+              'RUN rm -rf /opt/unity && ln -s /github/workspace/.unity_editor/unity /opt/unity' > /tmp/Dockerfile
+            mkdir -p /tmp/ctx && cp -a .unity_editor/extras /tmp/ctx/
+            docker build -q -t unity-local -f /tmp/Dockerfile /tmp/ctx
+          else
+            sudo rm -rf /usr/local/lib/android &
+            docker pull -q "unityci/editor:ubuntu-$UNITY_VER-windows-mono-4"
+            docker tag "unityci/editor:ubuntu-$UNITY_VER-windows-mono-4" unity-local
+            wait
+          fi
+          echo "T1=$(date +%s)" >> "$GITHUB_ENV"
+          echo "::notice::[시간] Unity 준비 $(( $(date +%s) - T0 ))초 (저장해 둔 것 씀: ${HIT:-false})"
+      - uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          customImage: unity-local
+          projectPath: JoseonExorcist
+          targetPlatform: StandaloneWindows64
+          buildMethod: BuildGame.Windows
+          versioning: None
+          allowDirtyBuild: true
+      - name: 빌드 결과 확인
+        run: |
+          echo "::notice::[시간] Unity 켜기 + 빌드 $(( $(date +%s) - T1 ))초 · 여기까지 $(( $(date +%s) - T0 ))초"
+          sudo chown -R "$(id -u):$(id -g)" 빌드
+          test -f "빌드/조선퇴마총사/조선퇴마총사.exe"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-build
+          path: 빌드/조선퇴마총사
+          retention-days: 1
+
+  save-unity:
+    name: 다음 빌드용 Unity 저장
+    needs: check
+    if: needs.check.outputs.go == 'true' && needs.check.outputs.win == '' && needs.check.outputs.unity-hit != 'true'
+    runs-on: ubuntu-latest
+    env:
+      UNITY_VER: ${{ needs.check.outputs.unity-ver }}
+    steps:
+      - name: Unity 추려서 저장 준비 (처음 한 번만)
+        run: |
+          # 이미지를 통째로 풀면 디스크가 모자라서, 조각(layer)을 하나씩 내려받으며 필요한 파일만 바로 풂.
+          # 우리 빌드(윈도우 64비트 Mono)에 안 쓰는 설명서 · 템플릿 · 3D 그래픽 패키지 · 다른 기기용은 뺌
+          # (나중에 URP 같은 패키지를 쓰게 되면 아래 목록에서 빼고, 이 파일의 -v2 를 모두 -v3 으로 바꾸기)
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/share/swift /opt/ghc /usr/local/.ghcup
+          set -eo pipefail
+          REPO=unityci/editor; TAG="ubuntu-$UNITY_VER-windows-mono-4"; API="https://registry-1.docker.io/v2/$REPO"
+          token() { curl -fsS "https://auth.docker.io/token?service=registry.docker.io&scope=repository:$REPO:pull" | jq -r .token; }
+          ACC='application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json'
+          man() { curl -fsS -H "Authorization: Bearer $(token)" -H "Accept: $ACC" "$API/manifests/$1"; }
+          M=$(man "$TAG")
+          SUB=$(jq -r '[.manifests[]? | select(.platform.architecture=="amd64")][0].digest // empty' <<< "$M")
+          if [ -n "$SUB" ]; then M=$(man "$SUB"); fi
+          mkdir -p .unity_editor/extras root
+          V='opt/unity/Editor/Data/PlaybackEngines'
+          for d in $(jq -r '.layers[].digest' <<< "$M"); do
+            curl -fsSL -H "Authorization: Bearer $(token)" "$API/blobs/$d" | tar -C root --no-same-owner -xz --wildcards \
+              --exclude='opt/unity/Editor/Data/Documentation' \
+              --exclude='opt/unity/Editor/Data/Resources/PackageManager/ProjectTemplates' \
+              --exclude='opt/unity/Editor/BugReporter' \
+              --exclude='opt/unity/Editor/Data/Resources/PackageManager/Editor/*.tgz' \
+              --exclude='opt/unity/Editor/Data/Resources/PackageManager/BuiltInPackages/com.unity.render*' \
+              --exclude='opt/unity/Editor/Data/Resources/PackageManager/BuiltInPackages/com.unity.visualeffectgraph' \
+              --exclude='opt/unity/Editor/Data/Resources/PackageManager/BuiltInPackages/com.unity.shadergraph' \
+              --exclude="$V/WindowsStandaloneSupport/Variations/*il2cpp*" \
+              --exclude="$V/WindowsStandaloneSupport/Variations/*server*" \
+              --exclude="$V/WindowsStandaloneSupport/Variations/win32*" \
+              --exclude="$V/WindowsStandaloneSupport/Variations/winarm64*" \
+              --exclude="$V/WindowsStandaloneSupport/Variations/win_arm64*" \
+              --exclude="$V/LinuxStandaloneSupport/Variations/*" \
+              --exclude='*/.wh.*' \
+              'opt/unity*' 'usr/bin/unity-editor*' 'usr/lib/game-ci*' 2> /tmp/tar.log \
+              || { [ "${PIPESTATUS[0]}" = 0 ] && ! grep -v 'Not found in archive\|Exiting with failure' /tmp/tar.log; }
+          done
+          mv root/opt/unity .unity_editor/unity
+          mv root/usr .unity_editor/extras/usr
+          chmod -R u+rwX .unity_editor
+          test -x .unity_editor/unity/Editor/Unity && test -x .unity_editor/extras/usr/bin/unity-editor
+          echo "::notice::[크기] 저장할 Unity $(du -sm .unity_editor | cut -f1)MB · 남은 디스크 $(df -h --output=avail / | tail -1)"
+          echo "::notice::[큰 폴더] $(cd .unity_editor/unity/Editor && du -m --max-depth=5 . | sort -rn | head -40 | tr '\t\n' ' ,')"
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .unity_editor
+          key: unity-editor-win-${{ env.UNITY_VER }}-v2
+
+  publish:
+    name: 친구들한테 올리기
+    needs: [check, autotest, updatetest, build]
+    # 이미 만든 것을 쓸 땐 시험 · 빌드가 건너뛰어짐(skipped) → 실패만 없으면 올림
+    if: >-
+      !cancelled() && needs.check.outputs.go == 'true' &&
+      (needs.check.outputs.win != '' ||
+       (needs.autotest.result == 'success' && needs.updatetest.result == 'success' && needs.build.result == 'success'))
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ env.SRC }}
+          ref: ${{ needs.check.outputs.sha }}
+          token: ${{ secrets.SOURCE_TOKEN }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: 빌드/배포저장소
+      - if: needs.check.outputs.win == ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-build
+          path: 빌드/조선퇴마총사
+      # run 안의 글은 영어로만 (윈도우 PowerShell 이 한글을 깨뜨릴 수 있음). 한글 폴더 이름은 env 로 넘김
+      - name: 이미 만든 exe 가져오기
+        if: needs.check.outputs.win != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.SOURCE_TOKEN }}
+          ART: ${{ needs.check.outputs.win }}
+          DEST: 빌드/조선퇴마총사
+        run: |
+          gh api "repos/$SRC/actions/artifacts/$ART/zip" > "$RUNNER_TEMP/win.zip"
+          mkdir -p "$DEST"
+          7z x -y -bso0 -o"$DEST" "$RUNNER_TEMP/win.zip"
+          ls "$DEST" | wc -l
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4 · Inno Setup 도 저장해 두고 씀
+        with:
+          path: C:\Program Files (x86)\Inno Setup 6
+          key: inno-setup-6-v1
+      # 주의: 여기 run 안의 글은 영어로만 (윈도우 PowerShell 이 한글을 깨뜨려 문법 오류가 남)
+      - name: Inno Setup 준비 (설치 파일 만드는 무료 도구)
+        shell: pwsh
+        run: |
+          function Find-Iscc { Get-ChildItem "C:\Program Files*\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 }
+          if (-not (Find-Iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $iscc = (Find-Iscc).FullName
+          if (-not $iscc) { Write-Host "::error::Inno Setup install failed"; exit 1 }
+          $kor = Join-Path (Split-Path $iscc) "Languages\Korean.isl"
+          if (-not (Test-Path $kor)) {
+            Invoke-WebRequest "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Korean.isl" -OutFile $kor
+          }
+          Write-Host "Inno Setup: $iscc"
+          exit 0
+      - name: zip · latest.txt · 설치 파일 만들어 올리기 (make_release.ps1 그대로)
+        shell: pwsh
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          REUSED: ${{ needs.check.outputs.win }}
+          PUB: 빌드/배포저장소
+        run: |
+          git -C $env:PUB config user.name "${{ github.repository_owner }}"
+          git -C $env:PUB config user.email "${{ github.repository_owner }}@users.noreply.github.com"
+          $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\make_release.ps1', '-NoBuild', '-NoPause', '-Publish')
+          if ($env:NOTION_TOKEN -and -not $env:REUSED) { $a += '-IncludeToken' }
+          $out = & powershell.exe @a 2>&1 | ForEach-Object { "$_" }
+          $code = $LASTEXITCODE
+          $out | ForEach-Object { Write-Host $_ }
+          if ($code -ne 0) { $out | Select-Object -Last 15 | ForEach-Object { if ($_.Trim()) { Write-Host "::error::$_" } } }
+          exit $code
+
+  web-build:
+    name: 웹 · Unity 빌드
+    needs: [check, publish]      # 윈도우 버전을 먼저 올리고 나서
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.check.outputs.web == '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ env.SRC }}
+          ref: ${{ needs.check.outputs.sha }}
+          token: ${{ secrets.SOURCE_TOKEN }}
+          persist-credentials: false
+      - name: Unity 웹 빌드 도구 받기
+        run: |
+          VER=$(grep -oP '^m_EditorVersion: \K\S+' JoseonExorcist/ProjectSettings/ProjectVersion.txt)
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/share/swift /opt/ghc /usr/local/.ghcup
+          docker pull -q "unityci/editor:ubuntu-$VER-webgl-4"
+          docker tag "unityci/editor:ubuntu-$VER-webgl-4" unity-web
+      - uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          customImage: unity-web
+          projectPath: JoseonExorcist
+          targetPlatform: WebGL
+          buildMethod: BuildGame.Web
+          versioning: None
+          allowDirtyBuild: true
+      - run: |
+          sudo chown -R "$(id -u):$(id -g)" 빌드
+          test -f 빌드/웹/index.html
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: web-build
+          path: 빌드/웹
+          retention-days: 1
+
+  web-publish:
+    name: 웹 · 올리기
+    needs: [check, publish, autotest, web-build]
+    if: >-
+      !cancelled() && needs.publish.result == 'success' &&
+      (needs.check.outputs.web != '' || (needs.autotest.result == 'success' && needs.web-build.result == 'success'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - if: needs.check.outputs.web == ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: web-build
+          path: web
+      - name: 이미 만든 웹 버전 가져오기
+        if: needs.check.outputs.web != ''
+        env:
+          GH_TOKEN: ${{ secrets.SOURCE_TOKEN }}
+          ART: ${{ needs.check.outputs.web }}
+        run: |
+          gh api "repos/$SRC/actions/artifacts/$ART/zip" > "$RUNNER_TEMP/web.zip"
+          unzip -q "$RUNNER_TEMP/web.zip" -d web
+      - name: gh-pages 브랜치에 올리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd web; test -f index.html; touch .nojekyll
+          git init -q -b gh-pages
+          git config user.name "release-bot"; git config user.email "release-bot@users.noreply.github.com"
+          git add -A; git commit -q -m "아이패드 시험판"
+          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" gh-pages
+          # 작업 토큰으로 push 하면 웹 주소가 저절로 새로 만들어지지 않을 수 있어서 직접 부탁
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq .status || echo "::warning::Pages 새로 만들기 요청이 안 됐어요"
