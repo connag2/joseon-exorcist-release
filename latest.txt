@@ -1,3 +1,3 @@
-version=1.65.0
-zip=JoseonExorcist-1.65.0.zip
-sha256=dd0b1518b367a59b0d305ec599402d3c9e3250b4a22899b8b144eb154d7b5612
+version=1.65.1
+zip=JoseonExorcist-1.65.1.zip
+sha256=5a2e49525cc09694f34dcdc9e5547c318fe714e2b17164a31ef1af3bc9f0adff
