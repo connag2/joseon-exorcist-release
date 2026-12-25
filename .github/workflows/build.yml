@@ -476,6 +476,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd web; test -f index.html; touch .nojekyll
+          # 게임 소개 홈페이지(main 브랜치의 home 폴더)도 같이. 못 가져와도 웹 버전은 그대로 올림
+          git clone -q --depth 1 --filter=blob:none --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/site" \
+            && git -C "$RUNNER_TEMP/site" sparse-checkout set --no-cone /home/ && git -C "$RUNNER_TEMP/site" checkout -q && cp -r "$RUNNER_TEMP/site/home" home \
+            || echo "::warning::홈페이지(home 폴더)를 못 가져왔어요"
           git init -q -b gh-pages
           git config user.name "release-bot"; git config user.email "release-bot@users.noreply.github.com"
           git add -A; git commit -q -m "아이패드 시험판"
