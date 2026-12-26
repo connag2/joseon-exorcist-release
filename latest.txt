@@ -1,3 +1,3 @@
-version=1.99.3
-zip=JoseonExorcist-1.99.3.zip
-sha256=d4d5133fe216b0884d9859e5bc04fa830f18917105c05983ec41c941e37c1b86
+version=1.99.4
+zip=JoseonExorcist-1.99.4.zip
+sha256=9ecb86e38b3ea1845200d3124331d26cd575ebd39817943f9fe5153265b15a3f
