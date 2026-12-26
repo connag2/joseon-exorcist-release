@@ -1,0 +1,22 @@
+/* 자리 단위: 게임 화면 높이를 540 으로 본 값 (--u = 화면에서 1칸의 크기, pad.js 가 정함) */
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; position: fixed; inset: 0; font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: none; }
+#stage { position: absolute; }
+#unity-canvas { width: 100%; height: 100%; display: block; outline: none; background: #0b0a14; }
+#pad { position: absolute; inset: 0; touch-action: none; }
+#pad > div { position: absolute; box-sizing: border-box; display: none; align-items: center; justify-content: center; touch-action: none;
+  color: rgba(255, 255, 255, .85); font-size: calc(13 * var(--u)); font-weight: 700; }
+#pad .btn { border-radius: 50%; background: rgba(12, 10, 24, .38); border: calc(1.5 * var(--u)) solid rgba(255, 226, 138, .5); }
+#pad .box { border-radius: calc(6 * var(--u)); background: rgba(12, 10, 24, .5); border: calc(1 * var(--u)) solid rgba(255, 226, 138, .5); font-size: calc(12 * var(--u)); }
+#pad .zone { border-radius: calc(6 * var(--u)); }               /* 게임이 이미 그린 칸 위의 투명한 누름 자리 */
+#pad .area.on { background: none; }                            /* 이동 자리는 넓어서 색을 안 칠함 */
+#pad .on:not(.area) { background: rgba(255, 226, 138, .4); }
+#pad .stick { border-radius: 50%; background: rgba(12, 10, 24, .28); border: calc(1.5 * var(--u)) solid rgba(255, 255, 255, .35); }
+#pad .stick i { position: absolute; left: 50%; top: 50%; width: 44%; height: 44%; margin: -22% 0 0 -22%; border-radius: 50%; background: rgba(255, 255, 255, .35); display: flex; align-items: center; justify-content: center; font-style: normal; }
+#pad .stick.on i { background: rgba(255, 226, 138, .6); }
+#loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #0b0a14; color: #ddd; font-size: 15px; text-align: center; padding: 0 20px; }
+#loading b { font-size: 26px; color: #ffe28a; }
+#bar { width: 280px; height: 8px; background: #333; border-radius: 4px; overflow: hidden; }
+#bar i { display: block; width: 0; height: 100%; background: #ffe28a; }
+#turn { display: none; position: absolute; inset: 0; background: #0b0a14; color: #ffe28a; font-size: 22px; align-items: center; justify-content: center; }
+@media (orientation: portrait) and (pointer: coarse) { #turn { display: flex; } }

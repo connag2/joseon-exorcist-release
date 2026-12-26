@@ -1,0 +1,4 @@
+게임 소개 홈페이지: https://connag2.github.io/joseon-exorcist-release/home/
+원본은 이 home 폴더예요. 버전과 업데이트 내역은 latest.txt · changelog.txt 를 읽어서 저절로 바뀌어요.
+글이나 그림을 고친 뒤에는 gh-pages 브랜치의 home 폴더에도 똑같이 올려야 바로 바뀌어요 (안 하면 다음 배포 때 바뀜).
+글꼴(font 폴더)은 홈페이지에 쓴 글자만 들어 있어요. 제목 글자를 바꾸면 pyftsubset 으로 다시 뽑아야 해요.

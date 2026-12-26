@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>조선 퇴마총사 · 아이패드 시험판</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<!-- 사파리 「공유 → 홈 화면에 추가」 로 열면 주소창 없이 꽉 찬 화면 -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="백설">
+<link rel="stylesheet" href="pad.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="unity-canvas" tabindex="-1"></canvas>
+  <div id="pad"></div>
+  <div id="loading"><b>서설 — 대환국 수복전</b><div id="bar"><i></i></div><span id="msg">게임을 받는 중... (처음 한 번만 오래 걸려요)</span></div>
+</div>
+<div id="turn">화면을 가로로 돌려 주세요</div>
+<script src="pad.js"></script>
+<script>
+var bar = document.querySelector('#bar i'), msg = document.getElementById('msg'), loading = document.getElementById('loading');
+var s = document.createElement('script');
+s.src = 'Build/3a94fb6d273c353f1c0d85c7c7f84390.loader.js';
+s.onload = function () {
+  createUnityInstance(document.getElementById('unity-canvas'), {
+    dataUrl: 'Build/1d18f7cd2f4e7468bf8c7bb056fd64d6.data.unityweb',
+    frameworkUrl: 'Build/b511d9ebdb939bb911a947993871582a.framework.js.unityweb',
+    codeUrl: 'Build/dab4956b0df5218839968a79ee3305c6.wasm.unityweb',
+    streamingAssetsUrl: 'StreamingAssets',
+    companyName: "동아리",
+    productName: "조선 퇴마총사",
+    productVersion: "1.99.7",
+    devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2)
+  }, function (p) { bar.style.width = Math.round(p * 100) + '%'; if (p >= 0.9) msg.textContent = '게임을 켜는 중...'; })
+  .then(function (u) { window.unity = u; loading.style.display = 'none'; })
+  .catch(function (e) { msg.textContent = '게임을 못 켰어요: ' + e; });
+};
+s.onerror = function () { msg.textContent = '게임 파일을 못 받았어요. 새로 고침 해 주세요.'; };
+document.body.appendChild(s);
+</script>
+</body>
+</html>

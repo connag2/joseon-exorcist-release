@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>서설 : 대환국 수복전</title>
+<meta name="description" content="요괴에게 빼앗긴 한양을 구미호 혼혈 특수요원 백설이 되찾는 2D 도트 액션 게임. 윈도우용 무료 다운로드.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="서설 : 대환국 수복전">
+<meta property="og:description" content="요괴에게 빼앗긴 한양을 되찾는 2D 도트 액션 게임. 무료로 받을 수 있어요.">
+<meta property="og:image" content="https://connag2.github.io/joseon-exorcist-release/home/img/og.jpg">
+<meta name="theme-color" content="#080b18">
+<link rel="icon" href="img/icon.png">
+<link rel="preload" href="font/brush.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hero">
+  <canvas id="snow" aria-hidden="true"></canvas>
+  <div class="hero-in">
+    <h1><img src="img/logo.webp" width="480" height="315" alt="서설"></h1>
+    <p class="sub">대환국 수복전</p>
+    <p class="lead">요괴에게 빼앗긴 한양을 총을 든 구미호가 되찾는 2D 도트 액션 게임</p>
+    <nav class="menu" aria-label="바로 가기">
+      <a class="on" href="https://github.com/connag2/joseon-exorcist-release/raw/main/JoseonExorcist-Setup.exe">게임 받기</a>
+      <a href="../">받지 않고 웹에서 해 보기</a>
+      <a href="#keys">조작키 보기</a>
+      <a href="#news">업데이트 내역</a>
+    </nav>
+    <p class="fine">윈도우 PC용 · 무료 · 약 55MB<span id="ver"></span></p>
+  </div>
+</header>
+
+<main>
+  <section class="story wrap">
+    <img class="fox" src="img/player_0.webp" width="50" height="77" alt="주인공 백설의 게임 속 모습">
+    <div>
+      <h2>첫눈이 내리던 밤, 한양으로 뛰어내린다</h2>
+      <p>5차 세계대전이 끝나고 세상의 기술은 거꾸로 흘렀습니다. 낙진이 번진 땅에서는 요괴가 태어났고, 바다 건너 지팡구가 그 요괴를 앞세워 대환국을 덮쳤습니다.</p>
+      <p>주인공 <b>백설</b>은 첫눈 오는 날 사람과 구미호 사이에서 태어난 특수요원입니다. 수송기에서 뛰어내려 숭례문 앞 피난 마을에 내려앉는 순간부터 한양을 되찾는 싸움이 시작됩니다.</p>
+    </div>
+  </section>
+
+  <section class="shots wrap">
+    <figure class="big">
+      <img src="img/shuten.webp" width="960" height="540" loading="lazy" alt="붉은 달 아래 산성에서 슈텐도지와 싸우는 화면">
+      <figcaption><b>읽고 피하는 보스전</b>붉게 표시된 자리는 곧 공격이 떨어질 곳이에요. 피하고, 앉고, 쳐 내다가 지친 틈을 노리세요.</figcaption>
+    </figure>
+    <figure>
+      <img src="img/jets.webp" width="960" height="540" loading="lazy" alt="가샤도쿠로 앞으로 전투기 편대가 날아오는 화면">
+      <figcaption><b>무전으로 부르는 폭격</b>연막을 던지면 포케의 전투기가 날아오고, 미코가 멀리서 저격해 줘요.</figcaption>
+    </figure>
+    <figure>
+      <img src="img/village.webp" width="960" height="540" loading="lazy" alt="숭례문 앞 피난 마을을 걷는 화면">
+      <figcaption><b>하나로 이어진 한양</b>저잣거리와 궁궐, 북한산과 남산이 이어져 있어요. 능력을 얻으면 못 가던 길이 열립니다.</figcaption>
+    </figure>
+  </section>
+
+  <section class="foes">
+    <div class="wrap">
+      <h2>길을 막아선 열 명의 대장</h2>
+      <ul>
+        <li><img src="img/gapchief.webp" width="142" height="140" loading="lazy" alt="">갓파 대장</li>
+        <li><img src="img/nure.webp" width="142" height="190" loading="lazy" alt="">누레온나</li>
+        <li><img src="img/boss.webp" width="265" height="255" loading="lazy" alt="">가샤도쿠로</li>
+        <li><img src="img/nue.webp" width="212" height="170" loading="lazy" alt="">누에</li>
+        <li><img src="img/tamamo.webp" width="192" height="200" loading="lazy" alt="">타마모노마에</li>
+        <li><img src="img/shuten_b.webp" width="199" height="240" loading="lazy" alt="">슈텐도지</li>
+        <li><img src="img/orochi.webp" width="209" height="300" loading="lazy" alt="">야마타노오로치</li>
+        <li><img src="img/raiden.webp" width="128" height="150" loading="lazy" alt="">라이덴</li>
+        <li><img src="img/hayate.webp" width="174" height="190" loading="lazy" alt="">하야테</li>
+        <li><img src="img/kikka.webp" width="61" height="110" loading="lazy" alt="">킷카</li>
+      </ul>
+      <p>길목마다 미니보스가 버티고 있고, 엔딩을 본 뒤에는 더 강한 히든 보스들이 기다립니다. 난이도는 쉬움부터 지옥까지 네 가지예요.</p>
+    </div>
+  </section>
+
+  <section class="get wrap" id="get">
+    <h2>게임 받는 법</h2>
+    <ol>
+      <li><b>설치 파일 받기</b><a class="btn" href="https://github.com/connag2/joseon-exorcist-release/raw/main/JoseonExorcist-Setup.exe">JoseonExorcist-Setup.exe 받기</a></li>
+      <li><b>받은 파일 실행하기</b>파란 「Windows의 PC 보호」 창이 뜨면 「추가 정보」를 누르고 「실행」을 누르세요. 동아리에서 만든 게임이라 회사 서명이 없어서 나오는 안내예요.</li>
+      <li><b>바로 시작하기</b>새 버전이 나오면 게임 첫 화면에서 알려 주니 다시 받지 않아도 돼요.</li>
+    </ol>
+    <p class="alt">맥이나 아이패드라면 <a href="../">웹 버전</a>으로 해 보세요. 처음 한 번은 약 70MB를 받느라 조금 기다려야 하고, 아이패드에서는 화면에 단추가 나와요.</p>
+  </section>
+
+  <section class="keys wrap" id="keys">
+    <h2>조작키</h2>
+    <dl>
+      <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>걷기</dd></div>
+      <div><dt><kbd>Space</kbd></dt><dd>점프 (길게 누르면 높이)</dd></div>
+      <div><dt><kbd>S</kbd></dt><dd>앉기, 발판 내려가기</dd></div>
+      <div><dt><kbd>Shift</kbd></dt><dd>대시 (능력을 얻은 뒤)</dd></div>
+      <div><dt><kbd>마우스 왼쪽</kbd></dt><dd>사격, 베기</dd></div>
+      <div><dt><kbd>마우스 오른쪽</kbd></dt><dd>조준</dd></div>
+      <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>주무기, 권총, 근접</dd></div>
+      <div><dt><kbd>R</kbd></dt><dd>재장전</dd></div>
+      <div><dt><kbd>C</kbd></dt><dd>회복약</dd></div>
+      <div><dt><kbd>Q</kbd><kbd>E</kbd></dt><dd>폭격 지원, 저격 요청</dd></div>
+      <div><dt><kbd>F</kbd></dt><dd>말 걸기, 상점, 역참</dd></div>
+      <div><dt><kbd>Tab</kbd></dt><dd>지도</dd></div>
+    </dl>
+    <p class="alt">나머지 키는 게임 안에서 <kbd>H</kbd>를 누르면 볼 수 있고, 설정에서 바꿀 수도 있어요.</p>
+  </section>
+
+  <section class="news wrap" id="news">
+    <h2>업데이트 내역</h2>
+    <div id="log"><p><a href="https://github.com/connag2/joseon-exorcist-release/blob/main/changelog.txt">업데이트 내역 보러 가기</a></p></div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>동아리에서 함께 만드는 게임이에요. 의견은 게임 안에서 <kbd>F2</kbd>를 눌러 보내 주세요.</p>
+    <p class="fine">글꼴: 갈무리, 동해독도 (SIL OFL)</p>
+  </div>
+</footer>
+<script src="main.js"></script>
+</body>
+</html>
