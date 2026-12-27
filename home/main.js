@@ -1,7 +1,7 @@
 // 서설 홈페이지. 버전과 업데이트 내역은 배포 파일에서 바로 읽어 와서, 게임이 올라가면 저절로 바뀜
 var RAW = 'https://raw.githubusercontent.com/connag2/joseon-exorcist-release/main/';
 
-fetch(RAW + 'latest.txt').then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+fetch(RAW + 'latest2.txt').then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
   var m = t.match(/^version=(\S+)/m);
   if (m) document.getElementById('ver').textContent = ' · 버전 ' + m[1];
 }).catch(function () {});

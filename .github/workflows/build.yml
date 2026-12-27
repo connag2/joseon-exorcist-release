@@ -59,6 +59,7 @@ jobs:
       - id: v
         name: 버전 비교 · 이미 만든 것 찾기
         env:
+          GITHUB_API_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ secrets.SOURCE_TOKEN }}
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -72,8 +73,11 @@ jobs:
             || { echo "::error::비공개 저장소를 못 읽었어요. SOURCE_TOKEN 의 기한 · 권한(Contents 읽기)을 확인해 주세요"; exit 1; }
           cd "$RUNNER_TEMP/src.git"
           git config credential.helper '!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
-          remote=$(curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/latest.txt?t=$(date +%s)" | grep -m1 -oP '^version=\K\S+')
-          [ -n "$remote" ] || { echo "::error::latest.txt 를 못 읽었어요"; exit 1; }
+          # latest2.txt = 지금 버전 (1.99.10 부터). latest.txt 는 옛 게임이 거쳐 가는 1.99.10 에 멈춰 있음
+          # raw 주소는 5분까지 옛것을 줄 수 있어서 API 로 읽음
+          now() { GH_TOKEN="$GITHUB_API_TOKEN" gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/$1?ref=main" 2>/dev/null | grep -m1 -oP '^version=\K\S+'; }
+          remote=$(now latest2.txt || now latest.txt || true)
+          [ -n "$remote" ] || { echo "::error::latest2.txt 를 못 읽었어요"; exit 1; }
           best="$remote"; sha=""
           # 최근에 고친 브랜치부터. 같은 버전이면 먼저 나온(더 최근) 것
           for s in $(git for-each-ref --sort=-committerdate --count=40 --format='%(objectname)' refs/heads); do
@@ -81,6 +85,8 @@ jobs:
             [ -n "$v" ] && [ "$v" != "$best" ] || continue
             [ "$(printf '%s\n%s\n' "$best" "$v" | sort -V | tail -1)" = "$v" ] || continue
             case "$(git log -1 --format=%B "$s")" in *"[빌드시험]"*) continue;; esac
+            # 옛 방식(100MB 한도)으로 올리는 가지는 새 게임들이 못 알아보니 건너뜀
+            git show "$s:tools/make_release.ps1" 2>/dev/null | grep -q 'latest2.txt' || { echo "::warning::$v 은 배포 방법이 옛것이라 건너뜀. 1.99.10 이 들어 있는 가지를 먼저 합쳐 주세요"; continue; }
             best="$v"; sha="$s"
           done
           webonly=false
@@ -375,9 +381,10 @@ jobs:
           }
           Write-Host "Inno Setup: $iscc"
           exit 0
-      - name: zip · latest.txt · 설치 파일 만들어 올리기 (make_release.ps1 그대로)
+      - name: zip · latest2.txt · 설치 파일 만들어 올리기 (make_release.ps1 그대로)
         shell: pwsh
         env:
+          GH_TOKEN: ${{ github.token }}      # Releases 에 zip · 설치 파일을 올릴 때
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           REUSED: ${{ needs.check.outputs.win }}
           PUB: 빌드/배포저장소
