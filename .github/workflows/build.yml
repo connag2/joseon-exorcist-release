@@ -487,6 +487,14 @@ jobs:
           git clone -q --depth 1 --filter=blob:none --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/site" \
             && git -C "$RUNNER_TEMP/site" sparse-checkout set --no-cone /home/ && git -C "$RUNNER_TEMP/site" checkout -q && cp -r "$RUNNER_TEMP/site/home" home \
             || echo "::warning::홈페이지(home 폴더)를 못 가져왔어요"
+          # GitHub 는 파일 하나가 100MB 를 못 넘음 → 게임 데이터가 크면 토막으로 나누고, index.html 이 이어 붙임 (1.99.12 부터)
+          for d in Build/*.data.unityweb; do
+            if [ "$(stat -c %s "$d")" -gt 50000000 ] && grep -q '^var PARTS = 1,' index.html; then
+              split -b 48M -d -a 1 "$d" "$d.p"; rm "$d"
+              sed -i "s/^var PARTS = 1,/var PARTS = $(ls "$d".p? | wc -l),/" index.html
+            fi
+          done
+          ls -l Build | awk '{print $5, $9}'
           git init -q -b gh-pages
           git config user.name "release-bot"; git config user.email "release-bot@users.noreply.github.com"
           git add -A; git commit -q -m "아이패드 시험판"
