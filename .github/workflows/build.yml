@@ -226,9 +226,11 @@ jobs:
       - name: 노션 토큰 넣기 (있으면)
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          FEST_TOKEN: ${{ secrets.FEST_TOKEN }}      # 축제 순위표만 읽고 쓰는 연결 (없어도 됨)
         run: |
           if [ -n "$NOTION_TOKEN" ]; then printf 'token=%s\n' "$NOTION_TOKEN" > JoseonExorcist/Assets/Resources/Feedback/notion.txt
           else echo "::warning::NOTION_TOKEN 없음 → 이 버전에서 보낸 의견은 노션으로 안 가고 각자 컴퓨터에 저장돼요"; fi
+          if [ -n "$NOTION_TOKEN" ] && [ -n "$FEST_TOKEN" ]; then printf 'fest_token=%s\n' "$FEST_TOKEN" >> JoseonExorcist/Assets/Resources/Feedback/notion.txt; fi
       - name: Unity 준비 (저장해 둔 것 또는 통째로 받기)
         env:
           HIT: ${{ steps.unity.outputs.cache-hit }}
