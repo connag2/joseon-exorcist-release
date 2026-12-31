@@ -1,5 +1,5 @@
-version=1.99.34
-zip=JoseonExorcist-1.99.34.zip
-sha256=ea1da00562e2fb91fdffec70beaa72fcfd148c9af4409912387ade48e28604ac
-url=https://github.com/connag2/joseon-exorcist-release/releases/download/v1.99.34/JoseonExorcist-1.99.34.zip
+version=1.99.35
+zip=JoseonExorcist-1.99.35.zip
+sha256=22b1fcd4c6ba22c59a996941151f25091ebdb337f449859ca48d4282db7f7a35
+url=https://github.com/connag2/joseon-exorcist-release/releases/download/v1.99.35/JoseonExorcist-1.99.35.zip
 setup=https://github.com/connag2/joseon-exorcist-release/releases/latest/download/JoseonExorcist-Setup.exe
