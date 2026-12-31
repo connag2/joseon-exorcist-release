@@ -1,0 +1,16 @@
+# 한 번만 쓰고 지울 것 (2026-12-31): 옛 방식으로 줄 서 있던 1.99.29 배포 요청을 비우기.
+# 같은 줄(group: release)에 새로 서면 GitHub 가 앞에서 기다리던 것을 지움. 1.99.29 는 새 방식(release-pc)이 이미 배포하고 있음.
+name: 옛 줄 비우기
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/old-queue.yml']
+permissions: {}
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  noop:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "옛 줄을 비웠어요"
