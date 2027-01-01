@@ -203,7 +203,14 @@ jobs:
           ref: ${{ needs.check.outputs.sha }}
           token: ${{ secrets.SOURCE_TOKEN }}
           persist-credentials: false
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq mono-mcs mono-runtime > /dev/null
+      - name: 테스트 도구 설치 (가끔 내려받다 멈춰서, 2분이 넘으면 끊고 다시)
+        timeout-minutes: 9
+        run: |
+          for i in 1 2 3; do
+            sudo timeout -k 5 120 bash -c 'apt-get update -qq && apt-get install -y -qq mono-mcs mono-runtime > /dev/null' && exit 0
+            sleep 5
+          done
+          exit 1
       - name: 봇 테스트 (여기 기록은 누구나 볼 수 있어서 결과 요약만 보여 줌)
         env:
           PART: ${{ matrix.part }}/3
