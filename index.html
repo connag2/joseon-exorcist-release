@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>조선 퇴마총사 · 아이패드 시험판</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<!-- 사파리 「공유 → 홈 화면에 추가」 로 열면 주소창 없이 꽉 찬 화면 -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="백설">
+<link rel="stylesheet" href="pad.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="unity-canvas" tabindex="-1"></canvas>
+  <div id="pad"></div>
+  <div id="loading"><b>서설 — 대환국 수복전</b><div id="bar"><i></i></div><span id="msg">게임을 받는 중... (처음 한 번만 오래 걸려요)</span></div>
+</div>
+<div id="turn">화면을 가로로 돌려 주세요</div>
+<script src="pad.js"></script>
+<script>
+// GitHub 는 파일 하나가 100MB 를 못 넘어서, 올릴 때 게임 데이터를 여러 토막으로 나눔 (build.yml 이 아래 PARTS 를 토막 수로 바꿈)
+// → Unity 가 데이터를 달라고 하면 토막을 차례로 받아 하나로 이어서 줌. 다시 열 때 「안 바뀌었나요?」 하고 묻는 것은 첫 토막으로 대답
+var PARTS = 3, DATA = 'Build/e0202a82779187877d26cbc84b2f3c8c.data.unityweb', oneFetch = window.fetch.bind(window);
+window.fetch = function (what, opt) {
+  var url = typeof what === 'string' ? what : what.url;
+  if (PARTS < 2 || url.slice(-DATA.length) !== DATA) return oneFetch(what, opt);
+  return oneFetch(url + '.p0', opt).then(function (first) {
+    if (first.status !== 200 || (opt && opt.method === 'HEAD')) return first;
+    var i = 0, reader = first.body.getReader();
+    return new Response(new ReadableStream({
+      pull: function pull(out) {
+        return reader.read().then(function (r) {
+          if (!r.done) { out.enqueue(r.value); return; }
+          if (++i >= PARTS) { out.close(); return; }
+          return oneFetch(url + '.p' + i).then(function (next) {
+            if (!next.ok) throw new Error('데이터 ' + i + '번 토막 ' + next.status);
+            reader = next.body.getReader(); return pull(out);
+          });
+        });
+      }
+    }), { status: 200, headers: first.headers });
+  });
+};
+var bar = document.querySelector('#bar i'), msg = document.getElementById('msg'), loading = document.getElementById('loading');
+var s = document.createElement('script');
+s.src = 'Build/3b6f774368e97f4186302729e71e60f1.loader.js';
+s.onload = function () {
+  createUnityInstance(document.getElementById('unity-canvas'), {
+    dataUrl: 'Build/e0202a82779187877d26cbc84b2f3c8c.data.unityweb',
+    frameworkUrl: 'Build/c62be42198c9cee2a477c5ff5c66a88b.framework.js.unityweb',
+    codeUrl: 'Build/465abc8d4c5defc35310552d133c9dcf.wasm.unityweb',
+    streamingAssetsUrl: 'StreamingAssets',
+    companyName: "동아리",
+    productName: "조선 퇴마총사",
+    productVersion: "1.99.60",
+    devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2)
+  }, function (p) { bar.style.width = Math.round(p * 100) + '%'; if (p >= 0.9) msg.textContent = '게임을 켜는 중...'; })
+  .then(function (u) { window.unity = u; loading.style.display = 'none'; })
+  .catch(function (e) { msg.textContent = '게임을 못 켰어요: ' + e; });
+};
+s.onerror = function () { msg.textContent = '게임 파일을 못 받았어요. 새로 고침 해 주세요.'; };
+document.body.appendChild(s);
+</script>
+</body>
+</html>
